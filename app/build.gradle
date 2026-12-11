@@ -1,0 +1,57 @@
+plugins {
+    id 'com.android.application' version '9.1.0'
+}
+
+def releaseVersion = providers.gradleProperty('releaseVersion').getOrElse('1.0.0')
+if (!(releaseVersion ==~ /(?:[1-9][0-9]{0,2}|0)\.(?:[1-9][0-9]{0,2}|0)\.(?:[1-9][0-9]{0,2}|0)/)
+        || releaseVersion == '0.0.0') {
+    throw new GradleException('releaseVersion must be MAJOR.MINOR.PATCH with each component below 1000.')
+}
+def parts = releaseVersion.split(/\./).collect { it.toInteger() }
+def signingFile = providers.environmentVariable('APK_KEYSTORE_PATH')
+def signingPassword = providers.environmentVariable('APK_KEYSTORE_PASSWORD')
+
+android {
+    namespace 'com.kurta999.quietsim'
+    compileSdk {
+        version = release(36) { minorApiLevel = 1 }
+    }
+    buildToolsVersion '36.0.0'
+
+    defaultConfig {
+        applicationId 'com.kurta999.quietsim'
+        minSdk 30
+        targetSdk 36
+        versionCode parts[0] * 1000000 + parts[1] * 1000 + parts[2]
+        versionName releaseVersion
+    }
+
+    signingConfigs {
+        if (signingFile.isPresent()) {
+            release {
+                storeFile file(signingFile.get())
+                storeType 'PKCS12'
+                storePassword signingPassword.get()
+                keyAlias 'quiet-sim'
+                keyPassword signingPassword.get()
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            if (signingFile.isPresent()) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+dependencies {
+    testImplementation 'junit:junit:4.13.2'
+}
