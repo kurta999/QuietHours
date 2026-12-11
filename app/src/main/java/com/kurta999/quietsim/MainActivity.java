@@ -24,6 +24,7 @@ import android.text.InputType;
 import android.text.format.DateFormat;
 import android.view.Gravity;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.Switch;
@@ -39,6 +40,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
+    private static final int REQUEST_AUTO_REPLY_SMS = 4;
+
     private enum Page { QUIET_HOURS, RECENTS, KEYPAD }
 
     private final ExecutorService historyLoader = Executors.newSingleThreadExecutor();
@@ -122,6 +125,14 @@ public final class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
+        if (code == REQUEST_AUTO_REPLY_SMS) {
+            boolean granted = results.length > 0
+                    && PhoneSettings.hasPermission(this, Manifest.permission.SEND_SMS);
+            PhoneSettings.setAutoReplyEnabled(this, granted);
+            if (!granted) {
+                Toast.makeText(this, "Automatic replies need SMS permission", Toast.LENGTH_SHORT).show();
+            }
+        }
         render();
     }
 
@@ -222,6 +233,40 @@ public final class MainActivity extends Activity {
         item(schedule, label(this, "Repeats every day in your phone’s local time.", 14, MUTED, false));
 
         showSetup(body);
+        showAutoReply(body, hours);
+    }
+
+    private void showAutoReply(LinearLayout body, QuietHours hours) {
+        LinearLayout reply = card(body);
+        boolean hasSmsPermission = PhoneSettings.hasPermission(this, Manifest.permission.SEND_SMS);
+        CheckBox checkbox = new CheckBox(this);
+        checkbox.setText(R.string.auto_reply_sms);
+        checkbox.setTextColor(WHITE);
+        checkbox.setTextSize(17);
+        checkbox.setMinHeight(dp(this, 48));
+        checkbox.setChecked(hasSmsPermission && PhoneSettings.autoReplyEnabled(this));
+        checkbox.setEnabled(PhoneSettings.isDefaultPhone(this));
+        checkbox.setOnCheckedChangeListener((view, checked) -> {
+            if (!checked || PhoneSettings.hasPermission(this, Manifest.permission.SEND_SMS)) {
+                PhoneSettings.setAutoReplyEnabled(this, checked);
+                return;
+            }
+            checkbox.setChecked(false);
+            if (getPreferences(MODE_PRIVATE).getBoolean("asked_sms", false)
+                    && !shouldShowRequestPermissionRationale(Manifest.permission.SEND_SMS)) {
+                startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.fromParts("package", getPackageName(), null)));
+                return;
+            }
+            getPreferences(MODE_PRIVATE).edit().putBoolean("asked_sms", true).apply();
+            requestPermissions(new String[]{Manifest.permission.SEND_SMS}, REQUEST_AUTO_REPLY_SMS);
+        });
+        item(reply, checkbox);
+        item(reply, label(this, "Replies from the silenced SIM. One SMS per caller in 24 hours.",
+                14, MUTED, false));
+        if (!hours.start().equals(hours.end())) {
+            reply.addView(label(this, AutoReplySms.message(hours), 15, WHITE, false));
+        }
     }
 
     private void updateStatus() {

@@ -14,6 +14,7 @@ import android.telecom.CallAudioState;
 import android.telecom.InCallService;
 import android.telecom.TelecomManager;
 import android.telecom.VideoProfile;
+import android.telephony.SubscriptionInfo;
 
 import java.time.LocalTime;
 import java.util.ArrayList;
@@ -43,6 +44,7 @@ public final class QuietInCallService extends InCallService {
         int slot = -1;
         boolean quiet;
         boolean manuallySilenced;
+        boolean replyQueued;
         String notificationChannel;
         String notificationTitle;
         int notificationState = -1;
@@ -161,8 +163,13 @@ public final class QuietInCallService extends InCallService {
         Call audible = null;
         for (Entry entry : calls.values()) {
             if (entry.available()) {
-                entry.slot = PhoneSettings.simSlot(this, entry.call.getDetails().getAccountHandle());
+                Call.Details details = entry.call.getDetails();
+                SubscriptionInfo subscription = PhoneSettings.subscriptionForAccount(this, details.getAccountHandle());
+                entry.slot = subscription == null ? -1 : subscription.getSimSlotIndex();
                 entry.quiet = entry.isRinging() && entry.schedule.silences(entry.slot, entry.arrival);
+                if (entry.quiet && !entry.replyQueued) {
+                    entry.replyQueued = AutoReplySms.enqueue(this, subscription, details, entry.schedule);
+                }
                 if (audible == null && entry.isRinging() && !entry.quiet && !entry.manuallySilenced) {
                     audible = entry.call;
                 }

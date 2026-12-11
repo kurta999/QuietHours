@@ -32,6 +32,14 @@ final class PhoneSettings {
                 .apply();
     }
 
+    static boolean autoReplyEnabled(Context context) {
+        return preferences(context).getBoolean("auto_reply_sms", false);
+    }
+
+    static void setAutoReplyEnabled(Context context, boolean enabled) {
+        preferences(context).edit().putBoolean("auto_reply_sms", enabled).apply();
+    }
+
     private static SharedPreferences preferences(Context context) {
         return context.getSharedPreferences("quiet_hours", Context.MODE_PRIVATE);
     }
@@ -62,21 +70,27 @@ final class PhoneSettings {
     }
 
     static int simSlot(Context context, PhoneAccountHandle account) {
+        SubscriptionInfo subscription = subscriptionForAccount(context, account);
+        return subscription == null ? SubscriptionManager.INVALID_SIM_SLOT_INDEX
+                : subscription.getSimSlotIndex();
+    }
+
+    static SubscriptionInfo subscriptionForAccount(Context context, PhoneAccountHandle account) {
         if (account == null || !hasPermission(context, Manifest.permission.READ_PHONE_STATE)) {
-            return SubscriptionManager.INVALID_SIM_SLOT_INDEX;
+            return null;
         }
         try {
             int subscriptionId = context.getSystemService(TelephonyManager.class)
                     .getSubscriptionId(account);
             for (SubscriptionInfo subscription : activeSubscriptions(context)) {
                 if (subscription.getSubscriptionId() == subscriptionId) {
-                    return subscription.getSimSlotIndex();
+                    return subscription;
                 }
             }
         } catch (SecurityException | UnsupportedOperationException ignored) {
             // Leave calls audible when Android cannot identify the receiving SIM.
         }
-        return SubscriptionManager.INVALID_SIM_SLOT_INDEX;
+        return null;
     }
 
     static String simLabel(int slot) {
